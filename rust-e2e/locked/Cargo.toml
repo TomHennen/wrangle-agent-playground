@@ -1,0 +1,12 @@
+[package]
+name = "wr-crate-e2e"
+version = "0.1.0"
+edition = "2021"
+description = "Throwaway fixture for wrangle's crate build type (committed Cargo.lock)"
+license = "MIT"
+repository = "https://github.com/TomHennen/wrangle-agent-playground"
+build = "build.rs"
+publish = false
+
+[dependencies]
+itoa = "1"
