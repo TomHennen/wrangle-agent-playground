@@ -1,0 +1,14 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  build:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+      security-events: write
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@v0.5.0

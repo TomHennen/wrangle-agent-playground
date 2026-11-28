@@ -1,0 +1,26 @@
+name: Build wrangle Rust consumer-check tools
+description: Build cargo-lock-check and wrangle-lint from a wrangle ref and put them on PATH.
+inputs:
+  wrangle-ref:
+    description: Commit of TomHennen/wrangle to build.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: TomHennen/wrangle
+        ref: ${{ inputs.wrangle-ref }}
+        path: wrangle
+        persist-credentials: false
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: wrangle/tools/go.mod
+        cache: false
+    - name: Build
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/bin"
+        go -C wrangle/tools build -trimpath -o "$RUNNER_TEMP/bin/" ./cargo-lock-check ./wrangle-lint
+        printf '%s\n' "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        git -C wrangle rev-parse HEAD

@@ -1,0 +1,87 @@
+name: exp-rust-lock-check
+
+# Evidence for TomHennen/wrangle `rust-consumer-checks`: builds cargo-lock-check
+# and wrangle-lint from that branch and runs them against real data.
+
+on:
+  push:
+    branches: ["exp/rust-lock-check"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: exp-rust-lock-check
+  cancel-in-progress: true
+
+env:
+  WRANGLE_REF: 4cf53631266bb8f578c79a78dc2e6b9cd12d1de5
+
+# The three crates.io jobs run one after another: the API allows one request
+# per second per client.
+jobs:
+  lint-rules:
+    name: WL007 / WL008 fixtures
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./rust-lock-check/setup
+        with:
+          wrangle-ref: ${{ env.WRANGLE_REF }}
+      - run: ./rust-lock-check/lint_rules.sh
+
+  negative:
+    name: Negative fixtures (git source, too new, exemption)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./rust-lock-check/setup
+        with:
+          wrangle-ref: ${{ env.WRANGLE_REF }}
+      - run: ./rust-lock-check/negative.sh
+
+  regression:
+    name: Publishing regression (live and recorded)
+    needs: negative
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./rust-lock-check/setup
+        with:
+          wrangle-ref: ${{ env.WRANGLE_REF }}
+      - run: ./rust-lock-check/regression.sh
+
+  corpus:
+    name: False-positive corpus
+    needs: regression
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./rust-lock-check/setup
+        with:
+          wrangle-ref: ${{ env.WRANGLE_REF }}
+      - run: ./rust-lock-check/corpus.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: corpus-results
+          path: ${{ runner.temp }}/corpus/
