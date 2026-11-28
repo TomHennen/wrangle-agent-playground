@@ -23,7 +23,7 @@ jobs:
       attestations: write
       actions: read
       security-events: write
-    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
     with:
       path: rust-e2e/locked
 
@@ -35,7 +35,7 @@ jobs:
       attestations: write
       actions: read
       security-events: write
-    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
     with:
       path: rust-e2e/nolock
 
@@ -48,7 +48,7 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build-locked.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build-locked.outputs.resource-uri }}
@@ -74,7 +74,7 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build-nolock.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build-nolock.outputs.resource-uri }}
@@ -90,6 +90,37 @@ jobs:
           test "$(sha256sum rust-e2e/nolock/target/package/*.crate | cut -d' ' -f1)" = "$DIGEST"
           git status --short
 
+  # Positive: one member of a workspace with no committed Cargo.lock.
+  build-ws:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+      security-events: write
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
+    with:
+      path: rust-e2e/ws
+      package: wr-crate-e2e-ws-a
+
+  # Positive: the .crate embeds only its own member's lockfile; publish-crate completes it and still reproduces the digest.
+  publish-dry-run-ws:
+    needs: [build-ws]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WRANGLE_VSA_NON_STRICT: "1"
+    steps:
+      - uses: TomHennen/wrangle/actions/publish-crate@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
+        with:
+          dist-artifact-name: ${{ needs.build-ws.outputs.dist-artifact-name }}
+          resource-uri: ${{ needs.build-ws.outputs.resource-uri }}
+          toolchain: ${{ needs.build-ws.outputs.toolchain }}
+          ref: ${{ needs.build-ws.outputs.commit }}
+          path: rust-e2e/ws
+          dry-run: "true"
+
   # Negative: a .crate with one byte changed fails verify-vsa; the untouched one passes first.
   tampered-crate:
     needs: [build-locked]
@@ -104,7 +135,7 @@ jobs:
           name: ${{ needs.build-locked.outputs.dist-artifact-name }}
           path: dist/
       - name: Untouched .crate (expect pass)
-        uses: TomHennen/wrangle/actions/verify-vsa@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+        uses: TomHennen/wrangle/actions/verify-vsa@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
         with:
           path: dist/
           resource-uri: ${{ needs.build-locked.outputs.resource-uri }}
@@ -117,7 +148,7 @@ jobs:
       - name: Tampered .crate (expect failure)
         id: tampered
         continue-on-error: true
-        uses: TomHennen/wrangle/actions/verify-vsa@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+        uses: TomHennen/wrangle/actions/verify-vsa@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
         with:
           path: dist/
           resource-uri: ${{ needs.build-locked.outputs.resource-uri }}
@@ -144,7 +175,7 @@ jobs:
       - name: Build the dirty tree (expect failure)
         id: dirty
         continue-on-error: true
-        uses: TomHennen/wrangle/build/actions/rust/crate@d868005c19a0a78c828321d3917c4031a106cb05 # rust-crate-type
+        uses: TomHennen/wrangle/build/actions/rust/crate@5b787cfb0c8da5f7465413ab0b0af19b11c8ee4c # rust-crate-type
         with:
           path: rust-e2e/locked
           cache: disabled
