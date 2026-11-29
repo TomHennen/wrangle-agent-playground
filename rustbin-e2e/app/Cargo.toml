@@ -1,0 +1,19 @@
+[package]
+name = "wr-rustbin-e2e"
+version = "0.1.0"
+edition = "2021"
+description = "Throwaway fixture for wrangle's rustbin build type (committed Cargo.lock)"
+license = "MIT"
+repository = "https://github.com/TomHennen/wrangle-agent-playground"
+publish = false
+
+[[bin]]
+name = "wr-hello"
+path = "src/main.rs"
+
+[dependencies]
+itoa = "1"
+ryu = "1"
+
+[dev-dependencies]
+fastrand = "2"

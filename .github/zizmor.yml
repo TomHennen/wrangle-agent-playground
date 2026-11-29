@@ -3,4 +3,4 @@
 rules:
   ref-version-mismatch:
     ignore:
-      - exp-rust-crate-e2e.yml
+      - exp-rust-bin-e2e.yml

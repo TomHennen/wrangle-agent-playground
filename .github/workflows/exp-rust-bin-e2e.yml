@@ -1,0 +1,249 @@
+# End-to-end evidence for wrangle's `rustbin` build type (TomHennen/wrangle,
+# branch rust-bin-type), pinned at the commit under test. A `rustbin-e2e-*` tag
+# push really releases: the archives land on that tag's GitHub Release in this
+# scratch repo. A push to the branch runs the non-release path only.
+#
+# The verify-vsa gates run with WRANGLE_VSA_NON_STRICT=1, as wrangle's own
+# integration tests do: the VSA signer ref is a commit SHA, not a release tag.
+name: exp-rust-bin-e2e
+
+on:
+  push:
+    branches: ["exp/rust-bin-e2e"]
+    tags: ["rustbin-e2e-*"]
+
+permissions: {}
+
+jobs:
+  # Positive: four native targets -> archives, checksums.txt, provenance, one VSA per archive, release.
+  build:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+      security-events: write
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_rustbin.yml@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+    with:
+      path: rustbin-e2e/app
+      targets: x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin
+
+  # Positive: the release holds exactly the attested set, checksums match, and
+  # each archive's VSA names that archive's own download URL.
+  release-contents:
+    if: ${{ needs.build.outputs.should-release == 'true' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      PREFIX: ${{ needs.build.outputs.release-url-prefix }}
+      METADATA_ZIP: ${{ needs.build.outputs.metadata-artifact-name }}.zip
+    steps:
+      - name: Release assets are exactly the attested set
+        run: |
+          set -euo pipefail
+          printf 'release URL prefix: %s\n' "$PREFIX"
+          curl -fsSL -o checksums.txt "$PREFIX/checksums.txt"
+          cat checksums.txt
+          {
+              awk '{ print $2; print $2 ".intoto.jsonl" }' checksums.txt
+              printf 'checksums.txt\n%s\n' "$METADATA_ZIP"
+          } | sort > expected.txt
+          gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name' | sort > actual.txt
+          printf '\n-- release assets --\n'; cat actual.txt
+          diff expected.txt actual.txt
+          gh release view "$TAG" -R "$REPO" --json isDraft,isPrerelease,tagName,url
+      - name: Archives match checksums.txt
+        run: |
+          set -euo pipefail
+          while read -r _ name; do
+              curl -fsSL -o "$name" "$PREFIX/$name"
+              curl -fsSL -o "$name.intoto.jsonl" "$PREFIX/$name.intoto.jsonl"
+          done < checksums.txt
+          sha256sum -c checksums.txt
+      - name: Each bundle carries provenance and a VSA naming that archive's URL
+        run: |
+          set -euo pipefail
+          while read -r digest name; do
+              printf '\n== %s ==\n' "$name"
+              jq -c '.dsseEnvelope.payload | @base64d | fromjson
+                     | {predicateType, subject: [.subject[] | (.name // "") + " sha256:" + .digest.sha256],
+                        resourceUri: .predicate.resourceUri, result: .predicate.verificationResult,
+                        levels: .predicate.verifiedLevels,
+                        builder: .predicate.runDetails.builder.id}
+                     | with_entries(select(.value != null))' "$name.intoto.jsonl"
+              jq -e -s --arg uri "$PREFIX/$name" --arg d "$digest" '
+                  [.[] | .dsseEnvelope.payload | @base64d | fromjson
+                       | select(.predicateType == "https://slsa.dev/verification_summary/v1")]
+                  | length == 1
+                    and .[0].predicate.resourceUri == $uri
+                    and .[0].predicate.verificationResult == "PASSED"
+                    and (.[0].subject | length == 1 and .[0].digest.sha256 == $d)' "$name.intoto.jsonl" >/dev/null
+              jq -e -s --arg d "$digest" '
+                  [.[] | .dsseEnvelope.payload | @base64d | fromjson
+                       | select(.predicateType == "https://slsa.dev/provenance/v1")
+                       | select(any(.subject[]; .digest.sha256 == $d))] | length == 1' "$name.intoto.jsonl" >/dev/null
+              printf 'OK: one PASSED VSA with resourceUri %s, and provenance over sha256:%s\n' "$PREFIX/$name" "$digest"
+          done < checksums.txt
+
+  # Positive: a consumer with contents: read fetches archives from the public
+  # release URL and verifies them with the URL prefix.
+  consumer-verify:
+    if: ${{ needs.build.outputs.should-release == 'true' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WRANGLE_VSA_NON_STRICT: "1"
+      PREFIX: ${{ needs.build.outputs.release-url-prefix }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download two archives with curl (no token)
+        run: |
+          set -euo pipefail
+          mkdir dl
+          for target in x86_64-unknown-linux-gnu aarch64-apple-darwin; do
+              name="wr-hello-$VERSION-$target.tar.gz"
+              curl -fsSL -o "dl/$name" "$PREFIX/$name"
+              sha256sum "dl/$name"
+          done
+      - uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: dl/
+          release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
+
+  # Negative: one changed byte, another archive's URL, and another tag are each rejected.
+  consumer-reject:
+    if: ${{ needs.build.outputs.should-release == 'true' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WRANGLE_VSA_NON_STRICT: "1"
+      PREFIX: ${{ needs.build.outputs.release-url-prefix }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download the Linux x86-64 archive with curl (no token)
+        run: |
+          set -euo pipefail
+          linux="wr-hello-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          mac="wr-hello-$VERSION-aarch64-apple-darwin.tar.gz"
+          mkdir control tampered renamed
+          curl -fsSL -o "control/$linux" "$PREFIX/$linux"
+          cp "control/$linux" "tampered/$linux"
+          printf '\377' | dd of="tampered/$linux" bs=1 seek=20 count=1 conv=notrunc status=none
+          # The Linux bytes under the macOS archive's name, so the completed URL is the macOS one.
+          cp "control/$linux" "renamed/$mac"
+          sha256sum control/* tampered/* renamed/*
+      - name: Untouched archive (expect pass)
+        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: control/
+          release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
+      - name: One byte changed (expect failure)
+        id: tampered
+        continue-on-error: true
+        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: tampered/
+          release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
+      - name: Linux archive against the macOS archive's URL (expect failure)
+        id: renamed
+        continue-on-error: true
+        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: renamed/
+          release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
+      - name: Untouched archive against another tag's URL (expect failure)
+        id: wrongtag
+        continue-on-error: true
+        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: control/
+          release-url-prefix: https://github.com/${{ github.repository }}/releases/download/not-this-tag
+      - name: Assert all three were rejected
+        env:
+          TAMPERED: ${{ steps.tampered.outcome }}
+          RENAMED: ${{ steps.renamed.outcome }}
+          WRONGTAG: ${{ steps.wrongtag.outcome }}
+        run: |
+          printf 'tampered byte: %s\nother archive URL: %s\nother tag URL: %s\n' "$TAMPERED" "$RENAMED" "$WRONGTAG"
+          test "$TAMPERED" = "failure"
+          test "$RENAMED" = "failure"
+          test "$WRONGTAG" = "failure"
+
+  # SBOM: wrangle's SBOM lists the crates linked into the binaries, and syft
+  # run directly on a downloaded binary reads the same embedded list.
+  sbom:
+    if: ${{ needs.build.outputs.should-release == 'true' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PREFIX: ${{ needs.build.outputs.release-url-prefix }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.build.outputs.metadata-artifact-name }}
+          path: metadata/
+      - name: wrangle's SBOM lists the linked crates and not the dev-dependency
+        run: |
+          set -euo pipefail
+          find metadata -maxdepth 2 -type f | sort
+          sbom="$(find metadata -name 'sbom.spdx.json')"
+          jq -r '.packages[] | "\(.name) \(.versionInfo // "-") \(.sourceInfo // "")"' "$sbom" | sort | uniq -c
+          for crate in itoa ryu wr-rustbin-e2e; do
+              jq -e --arg n "$crate" 'any(.packages[]; .name == $n)' "$sbom" >/dev/null
+          done
+          # fastrand is in Cargo.lock as a dev-dependency but is not linked.
+          jq -e 'all(.packages[]; .name != "fastrand")' "$sbom" >/dev/null
+          printf 'OK: SBOM has itoa, ryu, wr-rustbin-e2e and no fastrand\n'
+      - name: syft reads the dependency list embedded in a downloaded binary
+        run: |
+          set -euo pipefail
+          name="wr-hello-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir bin
+          curl -fsSL "$PREFIX/$name" | tar -xzf - -C bin
+          ls -la bin
+          docker run --rm -v "$PWD/bin:/in:ro" ghcr.io/anchore/syft:v1.51.1 file:/in/wr-hello -o json > direct.json
+          jq -r '.artifacts[] | "\(.name) \(.version) \(.foundBy)"' direct.json | sort
+          for crate in itoa ryu wr-rustbin-e2e; do
+              jq -e --arg n "$crate" 'any(.artifacts[]; .name == $n and .foundBy == "cargo-auditable-binary-cataloger")' direct.json >/dev/null
+          done
+          jq -e 'all(.artifacts[]; .name != "fastrand")' direct.json >/dev/null
+          ./bin/wr-hello
+
+  # Negative: without a committed Cargo.lock the build composite fails before cargo runs.
+  no-lockfile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the fixture with no Cargo.lock (expect failure)
+        id: nolock
+        continue-on-error: true
+        uses: TomHennen/wrangle/build/actions/rust/bin@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        with:
+          path: rustbin-e2e/nolock
+          target: x86_64-unknown-linux-gnu
+          cache: disabled
+      - name: Assert it failed before fetching or building
+        env:
+          OUTCOME: ${{ steps.nolock.outcome }}
+        run: |
+          printf 'bin composite outcome with no Cargo.lock: %s\n' "$OUTCOME"
+          test "$OUTCOME" = "failure"
+          test ! -e rustbin-e2e/nolock/Cargo.lock
+          test ! -e rustbin-e2e/nolock/target
+          test ! -e "$RUNNER_TEMP/wrangle-rustbin-cell"
