@@ -30,6 +30,7 @@ check() {
 
 check wl007 WL007
 check wl008 WL008
+check wl008-handrolled WL008
 check paved ''
 
 exit "$FAILED"

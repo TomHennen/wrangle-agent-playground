@@ -20,6 +20,13 @@ mkdir -p "$WORK/git/.wrangle"
 printf '{"allowed-sources": ["git+https://github.com/BurntSushi/memchr"]}\n' > "$WORK/git/.wrangle/cargo-lock-check.json"
 expect 'git-sourced dependency, source allowlisted' 0 '' "$WORK/git"
 
+# A manifest with no lockfile is not a clean scan; a tree with no Rust is.
+mkdir -p "$WORK/nolock" "$WORK/norust"
+printf '[package]\nname = "lib"\nversion = "0.1.0"\n' > "$WORK/nolock/Cargo.toml"
+printf 'no Rust here\n' > "$WORK/norust/README.md"
+expect 'Cargo.toml without a Cargo.lock' 1 CLC004 "$WORK/nolock"
+expect 'no Rust in the tree' 0 '' "$WORK/norust"
+
 # 2. A version published within the last 7 days, picked now from crates.io's
 # update feed (see pick_fresh.py).
 curl -sSf -A 'wrangle-cargo-lock-check-evidence' -o "$WORK/updates.xml" https://static.crates.io/rss/updates.xml
