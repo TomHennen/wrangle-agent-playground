@@ -18,8 +18,8 @@ PROJECTS=(
 
 summary '### False-positive corpus (default config: no allowlist, no exemptions)'
 summary ''
-summary '| Project | Commit | crates.io packages | Recent (API lookups) | CLC001 foreign source | CLC003 regression | Skipped-lookup notifications (not results) | Seconds |'
-summary '|---|---|---|---|---|---|---|---|'
+summary '| Project | Commit | crates.io packages | Recent (API lookups) | CLC001 foreign source | CLC006 not in index | CLC003 regression | Skipped-lookup notifications (not results) | Seconds |'
+summary '|---|---|---|---|---|---|---|---|---|'
 
 count() {
     jq --arg rule "$2" --arg re "$3" \
@@ -39,14 +39,14 @@ for project in "${PROJECTS[@]}"; do
     cargo-lock-check "$dir/src" "$dir/output.sarif" 2> "$dir/log.txt" || rc=$?
     cat "$dir/log.txt"
     if [[ "$rc" -ne 0 ]]; then
-        summary "| $project | \`${sha:0:10}\` | tool error (exit $rc) | | | | | $((SECONDS - start)) |"
+        summary "| $project | \`${sha:0:10}\` | tool error (exit $rc) | | | | | | $((SECONDS - start)) |"
         FAILED=1
         continue
     fi
     show_findings "$dir/output.sarif"
     packages="$(sed -n 's/.* \([0-9]*\) crates.io package.*/\1/p' "$dir/log.txt")"
     recent="$(sed -n 's/.*: \([0-9]*\) crates\{0,1\} with a version published.*/\1/p' "$dir/log.txt")"
-    summary "| $project | \`${sha:0:10}\` | $packages | $recent | $(count "$dir/output.sarif" CLC001 .) | $(count "$dir/output.sarif" CLC003 .) | $(jq '[.runs[].invocations[]?.toolExecutionNotifications[]?] | length' "$dir/output.sarif") | $((SECONDS - start)) |"
+    summary "| $project | \`${sha:0:10}\` | $packages | $recent | $(count "$dir/output.sarif" CLC001 .) | $(count "$dir/output.sarif" CLC006 .) | $(count "$dir/output.sarif" CLC003 .) | $(jq '[.runs[].invocations[]?.toolExecutionNotifications[]?] | length' "$dir/output.sarif") | $((SECONDS - start)) |"
 done
 
 summary ''

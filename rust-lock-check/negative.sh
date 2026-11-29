@@ -26,6 +26,19 @@ printf 'no Rust here\n' > "$WORK/norust/README.md"
 expect 'Cargo.toml without a Cargo.lock' 1 CLC004 "$WORK/nolock"
 expect 'no Rust in the tree' 0 '' "$WORK/norust"
 
+# A crates.io entry the index does not list: a version never published, and a
+# crate that does not exist. A yanked version (serde 1.0.95) is still listed.
+lock_with "$WORK/absent-version" serde 0.0.999 "$CRATES_IO"
+lock_with "$WORK/absent-crate" zz-no-such-crate-wrangle-test 1.0.0 "$CRATES_IO"
+lock_with "$WORK/yanked" serde 1.0.95 "$CRATES_IO"
+printf 'live index entry for serde 1.0.95: %s\n' "$(curl -sSf -A 'wrangle-cargo-lock-check-evidence' https://index.crates.io/se/rd/serde | jq -c 'select(.vers == "1.0.95") | {vers, yanked, pubtime}')"
+expect 'version never published (serde 0.0.999)' 1 CLC006 "$WORK/absent-version"
+expect 'crate not on crates.io' 1 CLC006 "$WORK/absent-crate"
+expect 'yanked version (serde 1.0.95)' 0 '' "$WORK/yanked"
+mkdir -p "$WORK/absent-version/.wrangle"
+printf '{"exemptions": [{"package": "serde@0.0.999", "justification": "evidence run"}]}\n' > "$WORK/absent-version/.wrangle/cargo-lock-check.json"
+expect 'version never published, exempted' 0 '' "$WORK/absent-version"
+
 # 2. A version published within the last hours, picked now from crates.io's
 # update feed (see pick_fresh.py). The tool has no age check: it must look
 # the version up and report no error-level finding.
