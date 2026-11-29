@@ -43,7 +43,7 @@ expect 'live control: recent trusted-published version (jiff 1.0.1)' 0 '' "$WORK
 # replayed by the unit tests with the clock set inside the window.
 printf '\n=== recorded data: go test ===\n'
 if go -C "$HERE/../wrangle/tools" test ./cargo-lock-check/ -count=1 -v \
-    -run 'TestChecks/(exactly_seven_days,_token_after_trusted|recent_trusted-published_version|exemption_silences)' \
+    -run 'TestChecks/(recent_token_publish_after_trusted_ones|recent_trusted-published_version|exemption_silences)' \
     | tee "$WORK/gotest.log" && [[ "$(grep -c '^    --- PASS' "$WORK/gotest.log")" -eq 3 ]]; then
     summary '| recorded: bytesize 2.7.0 fires CLC003, 2.6.0 and an exempted 2.7.0 do not | 3 subtests pass | 3 subtests pass | PASS |'
 else

@@ -35,7 +35,7 @@ jobs:
       - run: ./rust-lock-check/lint_rules.sh
 
   negative:
-    name: Negative fixtures (git source, too new, exemption)
+    name: Negative fixtures (git source, no lockfile, fresh version)
     runs-on: ubuntu-latest
     permissions:
       contents: read
