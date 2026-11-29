@@ -1,0 +1,130 @@
+# Real crates.io publish of the `wrangle-test-fixture` crate through wrangle's
+# `crate` build type (TomHennen/wrangle#912), pinned at the PR head. Dispatch
+# from the exp/rust-crate-publish branch, which holds the crate:
+#
+#   gh workflow run rust-crate-publish.yml -R TomHennen/wrangle-agent-playground --ref exp/rust-crate-publish
+#
+# The build is SHA-pinned, so its VSA signer ref is not a release tag and the
+# gates run with WRANGLE_VSA_NON_STRICT=1.
+name: rust-crate-publish
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      actions: read
+      security-events: write
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@153b10bb73212d527aeccf67d25316afbff1088d # rust-crate-type
+    with:
+      path: rust-crate-publish
+
+  # The only job that can reach crates.io: Trusted Publishing, no stored token.
+  publish:
+    if: ${{ needs.build.outputs.should-release == 'true' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      WRANGLE_VSA_NON_STRICT: "1"
+    steps:
+      - uses: TomHennen/wrangle/actions/publish-crate@153b10bb73212d527aeccf67d25316afbff1088d # rust-crate-type
+        with:
+          dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
+          resource-uri: ${{ needs.build.outputs.resource-uri }}
+          toolchain: ${{ needs.build.outputs.toolchain }}
+          ref: ${{ needs.build.outputs.commit }}
+          path: rust-crate-publish
+
+  # From the outside: crates.io's index records the digest wrangle attested.
+  index-cksum:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Compare the index cksum with the attested digest
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          cksum="$(curl --fail --silent --show-error --user-agent wrangle-playground \
+            https://index.crates.io/wr/an/wrangle-test-fixture \
+            | jq -r --arg v "$VERSION" 'select(.vers == $v) | .cksum')"
+          printf 'index cksum:     %s\nattested digest: %s\n' "$cksum" "$DIGEST"
+          test -n "$cksum"
+          test "$cksum" = "$DIGEST"
+
+  # From the outside: a consumer's Cargo.lock checksum verifies against the
+  # VSA in this repo's attestation store, with no download of ours.
+  consumer:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      attestations: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: TomHennen/wrangle
+          ref: 153b10bb73212d527aeccf67d25316afbff1088d
+          path: wrangle
+          persist-credentials: false
+      - name: Build ampel from wrangle's pinned tools/go.mod
+        run: go -C wrangle/tools build -o "$RUNNER_TEMP/ampel" github.com/carabiner-dev/ampel/cmd/ampel
+      - name: Lock the crate in a fresh project
+        id: lock
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          cargo new --lib "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          cargo add "wrangle-test-fixture@=${VERSION}"
+          cargo generate-lockfile
+          checksum="$(awk '/^name = "wrangle-test-fixture"$/ {found=1} found && /^checksum = / {gsub(/"/, "", $3); print $3; exit}' Cargo.lock)"
+          printf 'Cargo.lock checksum: %s\n' "$checksum"
+          test -n "$checksum"
+          printf 'checksum=%s\n' "$checksum" >> "$GITHUB_OUTPUT"
+      - name: Verify the lockfile checksum against the signed VSA
+        env:
+          CHECKSUM: ${{ steps.lock.outputs.checksum }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          RESOURCE_URI: ${{ needs.build.outputs.resource-uri }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CHECKSUM" = "$DIGEST"
+          "$RUNNER_TEMP/ampel" verify --subject "sha256:${CHECKSUM}" \
+            --policy wrangle/policies/wrangle-vsa-consumer-nonstrict-v1.hjson \
+            --collector "github:${GITHUB_REPOSITORY}" \
+            --context "expectedResourceUri:${RESOURCE_URI}" \
+            --context "sourceRepo:https://github.com/${GITHUB_REPOSITORY}"
+
+  # The same publish step again. It holds no id-token permission, so it can
+  # only pass by finding the version already on crates.io with the verified
+  # digest and skipping the token and the upload.
+  republish:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      WRANGLE_VSA_NON_STRICT: "1"
+    steps:
+      - uses: TomHennen/wrangle/actions/publish-crate@153b10bb73212d527aeccf67d25316afbff1088d # rust-crate-type
+        with:
+          dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
+          resource-uri: ${{ needs.build.outputs.resource-uri }}
+          toolchain: ${{ needs.build.outputs.toolchain }}
+          ref: ${{ needs.build.outputs.commit }}
+          path: rust-crate-publish

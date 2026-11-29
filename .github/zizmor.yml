@@ -6,3 +6,4 @@ rules:
   ref-version-mismatch:
     ignore:
       - wrangle-validate.yml
+      - rust-crate-publish.yml
