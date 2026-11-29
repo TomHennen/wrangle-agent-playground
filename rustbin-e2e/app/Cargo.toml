@@ -11,6 +11,10 @@ publish = false
 name = "wr-hello"
 path = "src/main.rs"
 
+[[bin]]
+name = "wr-bye"
+path = "src/bye.rs"
+
 [dependencies]
 itoa = "1"
 ryu = "1"
