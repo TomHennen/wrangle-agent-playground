@@ -23,7 +23,7 @@ jobs:
       attestations: write
       actions: read
       security-events: write
-    uses: TomHennen/wrangle/.github/workflows/build_and_publish_rustbin.yml@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_rustbin.yml@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
     with:
       path: rustbin-e2e/app
       targets: x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin
@@ -112,7 +112,7 @@ jobs:
               curl -fsSL -o "dl/$name" "$PREFIX/$name"
               sha256sum "dl/$name"
           done
-      - uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+      - uses: TomHennen/wrangle/actions/verify-vsa@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: dl/
           release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
@@ -142,28 +142,28 @@ jobs:
           cp "control/$linux" "renamed/$mac"
           sha256sum control/* tampered/* renamed/*
       - name: Untouched archive (expect pass)
-        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        uses: TomHennen/wrangle/actions/verify-vsa@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: control/
           release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
       - name: One byte changed (expect failure)
         id: tampered
         continue-on-error: true
-        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        uses: TomHennen/wrangle/actions/verify-vsa@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: tampered/
           release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
       - name: Linux archive against the macOS archive's URL (expect failure)
         id: renamed
         continue-on-error: true
-        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        uses: TomHennen/wrangle/actions/verify-vsa@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: renamed/
           release-url-prefix: ${{ needs.build.outputs.release-url-prefix }}
       - name: Untouched archive against another tag's URL (expect failure)
         id: wrongtag
         continue-on-error: true
-        uses: TomHennen/wrangle/actions/verify-vsa@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        uses: TomHennen/wrangle/actions/verify-vsa@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: control/
           release-url-prefix: https://github.com/${{ github.repository }}/releases/download/not-this-tag
@@ -221,27 +221,6 @@ jobs:
           jq -e 'all(.artifacts[]; .name != "fastrand")' direct.json >/dev/null
           ./bin/wr-hello
 
-  # Trial: does the build composite work unchanged on a Windows hosted runner?
-  windows-trial:
-    if: ${{ github.ref_type == 'branch' }}
-    runs-on: windows-2025
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: TomHennen/wrangle/build/actions/rust/bin@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
-        with:
-          path: rustbin-e2e/app
-          target: x86_64-pc-windows-msvc
-          cache: disabled
-      - name: Show what the cell produced
-        shell: bash
-        run: |
-          find "$RUNNER_TEMP/wrangle-rustbin-cell" -type f -exec ls -la {} +
-          command -v sha256sum 7z unzip jq bash; bash --version | head -1
-
   # Negative: without a committed Cargo.lock the build composite fails before cargo runs.
   no-lockfile:
     runs-on: ubuntu-latest
@@ -254,7 +233,7 @@ jobs:
       - name: Build the fixture with no Cargo.lock (expect failure)
         id: nolock
         continue-on-error: true
-        uses: TomHennen/wrangle/build/actions/rust/bin@579bcb692b5b6232dc89ec33ce869910a75e2119 # rust-bin-type
+        uses: TomHennen/wrangle/build/actions/rust/bin@24b76ac94a5d07c1c9b247875af33cd5f989151e # rust-bin-type
         with:
           path: rustbin-e2e/nolock
           target: x86_64-unknown-linux-gnu
