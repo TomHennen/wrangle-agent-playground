@@ -16,4 +16,11 @@ jobs:
       - run: if cargo build; then echo built; fi
       - run: (cd crate && cargo nextest run)
       - run: cargo install cargo-release
+      - run: |
+          case "$RUNNER_OS" in
+            Linux) cargo test ;;
+            *) true ;;
+          esac
+      - run: bash -c "cargo test"
+      - run: rustup run stable cargo test
       - run: cargo publish --no-verify --token ${{ secrets.CRATES_IO_TOKEN }}

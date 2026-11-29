@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WRANGLE_REF: 598cf66dcf426798e357ca15609d9bf725b35fe1
+  WRANGLE_REF: 12332e0ca7014b45e2b2c770c65e13b36a65fe79
 
 # The three crates.io jobs run one after another: the API allows one request
 # per second per client.
