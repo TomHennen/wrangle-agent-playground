@@ -21,7 +21,7 @@ jobs:
       attestations: write
       actions: read
       security-events: write
-    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@251894f1b42bb07558dbee3f132ee1698745511e # rust-crate-type
     with:
       path: rust-crate-publish
 
@@ -37,13 +37,10 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@251894f1b42bb07558dbee3f132ee1698745511e # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build.outputs.resource-uri }}
-          toolchain: ${{ needs.build.outputs.toolchain }}
-          ref: ${{ needs.build.outputs.commit }}
-          path: rust-crate-publish
 
   # From the outside: crates.io's index records the digest wrangle attested.
   index-cksum:
@@ -64,6 +61,28 @@ jobs:
           test -n "$cksum"
           test "$cksum" = "$DIGEST"
 
+  # From the outside: crates.io rendered the README the upload carried.
+  readme:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fetch the rendered README for this version
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl --fail --silent --show-error --location --user-agent wrangle-playground \
+                --output readme.html "https://crates.io/api/v1/crates/wrangle-test-fixture/${VERSION}/readme" \
+                && grep -q 'A test fixture for' readme.html; then
+              head -c 800 readme.html
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
   # From the outside: a consumer's Cargo.lock checksum verifies against the
   # VSA in this repo's attestation store, with no download of ours.
   consumer:
@@ -76,7 +95,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: TomHennen/wrangle
-          ref: f9a4c2d05f89f46cfb8110d35f56707326d94eb2
+          ref: 251894f1b42bb07558dbee3f132ee1698745511e
           path: wrangle
           persist-credentials: false
       - name: Build ampel from wrangle's pinned tools/go.mod
@@ -121,10 +140,7 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@251894f1b42bb07558dbee3f132ee1698745511e # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build.outputs.resource-uri }}
-          toolchain: ${{ needs.build.outputs.toolchain }}
-          ref: ${{ needs.build.outputs.commit }}
-          path: rust-crate-publish

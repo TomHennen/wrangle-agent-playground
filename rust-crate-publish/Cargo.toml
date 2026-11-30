@@ -1,6 +1,6 @@
 [package]
 name = "wrangle-test-fixture"
-version = "0.0.1-dev.2"
+version = "0.0.1-dev.3"
 edition = "2021"
 description = "Test fixture for the wrangle CI/CD security framework's crate build type. Not a library to depend on."
 license = "MIT"
