@@ -33,7 +33,7 @@ ZERO=0000000000000000000000000000000000000000000000000000000000000000
 # L2: version marker, no [[package]] checksum, the real value under [metadata].
 { grep -v '^checksum = ' "$WORK/L0.lock"; printf '\n[metadata]\n"checksum cfg-if 1.0.0 (%s)" = "%s"\n' "$SRC" "$SUM"; } > "$WORK/L2.lock"
 # L3: genuine format 1: no version marker, checksum under [metadata].
-grep -v '^version = ' "$WORK/L2.lock" > "$WORK/L3.lock"
+grep -v '^version = [0-9]*$' "$WORK/L2.lock" > "$WORK/L3.lock"
 
 locked_sum() {
     sed -n 's/^checksum = "\(.*\)"/pkg:\1/p; s/^"checksum cfg-if 1.0.0 .*= "\(.*\)"/metadata:\1/p' Cargo.lock | tr '\n' ' '
