@@ -21,7 +21,7 @@ jobs:
       attestations: write
       actions: read
       security-events: write
-    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@552ddb909f76f632726a0417526bae1ff3c85a05 # rust-crate-type
+    uses: TomHennen/wrangle/.github/workflows/build_and_publish_crate.yml@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
     with:
       path: rust-crate-publish
 
@@ -37,7 +37,7 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@552ddb909f76f632726a0417526bae1ff3c85a05 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build.outputs.resource-uri }}
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: TomHennen/wrangle
-          ref: 552ddb909f76f632726a0417526bae1ff3c85a05
+          ref: f9a4c2d05f89f46cfb8110d35f56707326d94eb2
           path: wrangle
           persist-credentials: false
       - name: Build ampel from wrangle's pinned tools/go.mod
@@ -121,7 +121,7 @@ jobs:
     env:
       WRANGLE_VSA_NON_STRICT: "1"
     steps:
-      - uses: TomHennen/wrangle/actions/publish-crate@552ddb909f76f632726a0417526bae1ff3c85a05 # rust-crate-type
+      - uses: TomHennen/wrangle/actions/publish-crate@f9a4c2d05f89f46cfb8110d35f56707326d94eb2 # rust-crate-type
         with:
           dist-artifact-name: ${{ needs.build.outputs.dist-artifact-name }}
           resource-uri: ${{ needs.build.outputs.resource-uri }}
