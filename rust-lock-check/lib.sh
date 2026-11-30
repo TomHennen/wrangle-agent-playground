@@ -34,9 +34,18 @@ expect() {
     summary "| $label | exit $want_exit, rules \`${want_rules:-none}\` | exit $got_exit, rules \`${got_rules:-none}\` | $verdict |"
 }
 
-# lock_with <dir> <name> <version> <source> — a one-dependency Cargo.lock.
+# lock_with <dir> <name> <version> <source> [checksum] — a one-dependency
+# Cargo.lock. The checksum defaults to the one the live index lists, as Cargo
+# would record; `none` omits the line.
 lock_with() {
+    local sum="${5:-}"
     mkdir -p "$1"
+    if [[ -z "$sum" && "$4" == "$CRATES_IO" ]]; then
+        sum="$(python3 -I "$HERE/index_cksum.py" "$2" "$3")"
+    fi
     printf 'version = 4\n\n[[package]]\nname = "app"\nversion = "0.1.0"\ndependencies = ["%s"]\n\n[[package]]\nname = "%s"\nversion = "%s"\nsource = "%s"\n' \
         "$2" "$2" "$3" "$4" > "$1/Cargo.lock"
+    if [[ -n "$sum" && "$sum" != none ]]; then
+        printf 'checksum = "%s"\n' "$sum" >> "$1/Cargo.lock"
+    fi
 }

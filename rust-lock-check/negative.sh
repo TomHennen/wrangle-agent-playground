@@ -39,6 +39,22 @@ mkdir -p "$WORK/absent-version/.wrangle"
 printf '{"exemptions": [{"package": "serde@0.0.999", "justification": "evidence run"}]}\n' > "$WORK/absent-version/.wrangle/cargo-lock-check.json"
 expect 'version never published, exempted' 0 '' "$WORK/absent-version"
 
+# Lockfile checksum against the index: the real one passes; a different one, or
+# none, fails. A yanked version is compared like any other.
+WRONG=0000000000000000000000000000000000000000000000000000000000000000
+lock_with "$WORK/sum-ok" serde 1.0.100 "$CRATES_IO"
+lock_with "$WORK/sum-wrong" serde 1.0.100 "$CRATES_IO" "$WRONG"
+lock_with "$WORK/sum-none" serde 1.0.100 "$CRATES_IO" none
+lock_with "$WORK/sum-yanked-wrong" serde 1.0.95 "$CRATES_IO" "$WRONG"
+grep -H checksum "$WORK/sum-ok/Cargo.lock"
+expect 'checksum as the index lists it (serde 1.0.100)' 0 '' "$WORK/sum-ok"
+expect 'checksum differs from the index' 1 CLC007 "$WORK/sum-wrong"
+expect 'crates.io entry with no checksum' 1 CLC007 "$WORK/sum-none"
+expect 'yanked version, checksum differs' 1 CLC007 "$WORK/sum-yanked-wrong"
+mkdir -p "$WORK/sum-wrong/.wrangle"
+printf '{"exemptions": [{"package": "serde@1.0.100", "justification": "evidence run"}]}\n' > "$WORK/sum-wrong/.wrangle/cargo-lock-check.json"
+expect 'checksum differs, version exempted (not exemptable)' 1 CLC007 "$WORK/sum-wrong"
+
 # 2. A version published within the last hours, picked now from crates.io's
 # update feed (see pick_fresh.py). The tool has no age check: it must look
 # the version up and report no error-level finding.
