@@ -34,6 +34,17 @@ jobs:
           wrangle-ref: ${{ env.WRANGLE_REF }}
       - run: ./rust-lock-check/lint_rules.sh
 
+  cargo-metadata:
+    name: Cargo and [metadata] checksums (measurement)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./rust-lock-check/cargo_measure.sh
+
   negative:
     name: Negative fixtures (git source, no lockfile, fresh version)
     runs-on: ubuntu-latest
